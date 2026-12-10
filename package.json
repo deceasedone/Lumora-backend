@@ -3,9 +3,10 @@
   "version": "1.0.0",
   "main": "src/server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js"
+    "dev": "nodemon src/server.js",
+    "migrate": "node src/migrations/run.js",
+    "test": "node --test --test-concurrency=1"
   },
   "keywords": [],
   "author": "",

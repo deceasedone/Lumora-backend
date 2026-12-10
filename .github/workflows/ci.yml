@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # A throwaway Postgres for this run only; the tests wipe it.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: lumora
+          POSTGRES_PASSWORD: lumora
+          POSTGRES_DB: lumora_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lumora -d lumora_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://lumora:lumora@localhost:5432/lumora_test
+      TEST_DATABASE_URL: postgres://lumora:lumora@localhost:5432/lumora_test
+      PGSSL: disable
+      JWT_SECRET: ci-only-secret-that-is-long-enough-1234
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Syntax check
+        run: git ls-files '*.js' | xargs -n1 node --check
+
+      - name: Migrations apply to an empty database
+        run: npm run migrate
+
+      - name: API tests
+        run: npm test

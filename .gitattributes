@@ -1,0 +1,14 @@
+# Store text with LF everywhere so Windows and CI checkouts produce the same
+# diffs; git converts on checkout if your editor wants CRLF.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.mp3 binary
+*.mp4 binary
+*.woff binary
+*.woff2 binary
