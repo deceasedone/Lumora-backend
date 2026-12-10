@@ -16,11 +16,8 @@ const register = async (req, res) => {
   const { name, email, password } = req.body;
 
   try {
-    const userExists = await db.query('SELECT id FROM users WHERE LOWER(email) = LOWER($1)', [email]);
-    if (userExists.rows.length > 0) {
-      return res.status(409).json({ message: 'An account with this email already exists' });
-    }
-
+    // No existence check up front: the unique index rejects duplicates and
+    // saves a database round trip on every sign-up.
     const salt = await bcrypt.genSalt(10);
     const password_hash = await bcrypt.hash(password, salt);
 
@@ -32,6 +29,9 @@ const register = async (req, res) => {
     const token = await startSession(res, req, newUser.rows[0].id);
     res.status(201).json({ token, user: publicUser(newUser.rows[0]) });
   } catch (error) {
+    if (error.code === '23505') {
+      return res.status(409).json({ message: 'An account with this email already exists' });
+    }
     console.error('Registration Error:', error);
     res.status(500).json({ message: 'Server error during registration' });
   }
@@ -140,7 +140,8 @@ const changePassword = async (req, res) => {
 
     const isMatch = await bcrypt.compare(currentPassword, result.rows[0].password_hash);
     if (!isMatch) {
-      return res.status(401).json({ message: 'Your current password is incorrect' });
+      // 400, not 401: the session is fine, the input isn't.
+      return res.status(400).json({ message: 'Your current password is incorrect' });
     }
 
     const salt = await bcrypt.genSalt(10);
