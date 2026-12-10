@@ -15,11 +15,18 @@ const hash = (token) => crypto.createHash('sha256').update(token).digest('hex');
 const signAccessToken = (userId) =>
   jwt.sign({ id: userId }, process.env.JWT_SECRET, { expiresIn: ACCESS_TTL });
 
+// A separate API domain needs SameSite=None, which Safari still blocks as a
+// third-party cookie. Serving the API same-origin (COOKIE_SAMESITE=lax) avoids it.
+const sameSite = () => {
+  const configured = (process.env.COOKIE_SAMESITE || '').toLowerCase();
+  if (['lax', 'strict', 'none'].includes(configured)) return configured;
+  return isProduction() ? 'none' : 'lax';
+};
+
 const cookieOptions = () => ({
   httpOnly: true,
-  secure: isProduction(),
-  // Cross-site in production (separate API domain) needs None; Lax is safer in dev.
-  sameSite: isProduction() ? 'none' : 'lax',
+  secure: isProduction() || sameSite() === 'none',
+  sameSite: sameSite(),
   path: '/api/auth',
   maxAge: REFRESH_DAYS * 24 * 60 * 60 * 1000,
 });
@@ -90,6 +97,13 @@ async function revokeSession(res, presentedToken) {
   res.clearCookie(COOKIE_NAME, { ...cookieOptions(), maxAge: undefined });
 }
 
+// Rows past expiry can never be used again. Revoked-but-unexpired rows stay:
+// they're what lets a replayed stolen token be recognised as theft.
+async function pruneExpiredSessions() {
+  const result = await db.query("DELETE FROM refresh_tokens WHERE expires_at < NOW() - INTERVAL '1 day'");
+  return result.rowCount;
+}
+
 async function revokeAllForUser(userId) {
   await db.query(
     'UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL',
@@ -98,6 +112,7 @@ async function revokeAllForUser(userId) {
 }
 
 module.exports = {
+  pruneExpiredSessions,
   COOKIE_NAME,
   signAccessToken,
   startSession,
