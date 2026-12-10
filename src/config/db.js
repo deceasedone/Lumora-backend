@@ -35,5 +35,7 @@ pool.on('error', (err) => {
 
 module.exports = {
   query: (text, params) => pool.query(text, params),
+  // For work that must happen in one transaction (migrations).
+  getClient: () => pool.connect(),
   close: () => pool.end(),
 };
